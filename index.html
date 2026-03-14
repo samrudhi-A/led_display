@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ESP32 Industrial LED Controller</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Arial', sans-serif;
+            background: linear-gradient(135deg, #0f0f0f 0%, #1a1a2e 50%, #16213e 100%);
+            min-height: 100vh;
+            color: #fff;
+            overflow-x: hidden;
+        }
+
+        .login-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(135deg, #0a0a0a 0%, #1a1a2e 50%, #0f3460 100%);
+            z-index: 1000;
+        }
+
+        .login-container.hidden {
+            display: none;
+        }
+
+        .login-box {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 20px;
+            padding: 50px 60px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+            text-align: center;
+            min-width: 400px;
+        }
+
+        .login-box h1 {
+            font-size: 32px;
+            margin-bottom: 10px;
+            background: linear-gradient(135deg, #ff4545 0%, #ff8888 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .login-box p {
+            color: #aaa;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+
+        .login-input {
+            width: 100%;
+            padding: 15px 20px;
+            margin-bottom: 20px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 10px;
+            color: #fff;
+            font-size: 16px;
+            outline: none;
+            transition: all 0.3s;
+        }
+
+        .login-input:focus {
+            border-color: #ff4545;
+            background: rgba(255, 255, 255, 0.08);
+        }
+
+        .login-btn {
+            width: 100%;
+            padding: 15px;
+            background: linear-gradient(135deg, #ff4545 0%, #ff2020 100%);
+            border: none;
+            border-radius: 10px;
+            color: #fff;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+            box-shadow: 0 4px 15px rgba(255, 69, 69, 0.4);
+        }
+
+        .login-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(255, 69, 69, 0.6);
+        }
+
+        .error-message {
+            color: #ff4545;
+            font-size: 14px;
+            margin-top: 10px;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .error-message.show {
+            opacity: 1;
+        }
+
+        .dashboard {
+            display: none;
+            padding: 30px;
+            max-width: 1600px;
+            margin: 0 auto;
+        }
+
+        .dashboard.active {
+            display: block;
+        }
+
+        .dashboard-header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        .dashboard-header h1 {
+            font-size: 36px;
+            background: linear-gradient(135deg, #ff4545 0%, #ff8888 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            text-transform: uppercase;
+            letter-spacing: 3px;
+            margin-bottom: 10px;
+        }
+
+        .dashboard-header p {
+            color: #888;
+            font-size: 14px;
+        }
+
+        .main-grid {
+            display: grid;
+            grid-template-columns: 1fr 400px;
+            gap: 30px;
+            margin-bottom: 30px;
+        }
+
+        .led-preview-panel {
+            background: rgba(0, 0, 0, 0.4);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+        }
+
+        .led-display {
+            background: #000;
+            border-radius: 10px;
+            padding: 30px;
+            position: relative;
+            overflow: hidden;
+            box-shadow: inset 0 0 50px rgba(0, 0, 0, 0.8);
+        }
+
+        .led-background {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-image: radial-gradient(circle, #111 1px, transparent 1px);
+            background-size: 8px 8px;
+            opacity: 0.3;
+        }
+
+        .led-border {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            right: 10px;
+            bottom: 10px;
+            pointer-events: none;
+        }
+
+        .led-border.border-1 {
+            box-shadow: 0 0 0 2px #ff4545;
+        }
+
+        .led-border.border-2 {
+            box-shadow: 0 0 0 2px #ff4545, 0 0 0 6px #ff4545;
+        }
+
+        .led-border.border-3 {
+            box-shadow: 0 0 0 2px #ff4545, 0 0 0 6px #ff4545, 0 0 0 10px #ff4545;
+        }
+
+        .led-border.border-4 {
+            box-shadow: 0 0 0 2px #ff4545, 0 0 0 6px #ff4545, 0 0 0 10px #ff4545, 0 0 0 14px #ff4545;
+        }
+
+        .led-content {
+            position: relative;
+            min-height: 200px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .led-row {
+            position: relative;
+            overflow: hidden;
+            padding: 10px 0;
+        }
+
+        .led-text {
+            color: #ff4545;
+            text-shadow: 0 0 10px #ff4545, 0 0 20px #ff4545, 0 0 30px #ff4545;
+            white-space: nowrap;
+            transition: all 0.3s;
+        }
+
+        .led-text.scroll {
+            animation: scroll-text 10s linear infinite;
+        }
+
+        .led-text.blink {
+            animation: blink 1s infinite;
+        }
+
+        .led-text.wave {
+            animation: wave 2s ease-in-out infinite;
+        }
+
+        .led-text.bounce {
+            animation: bounce 1s ease-in-out infinite;
+        }
+
+        @keyframes scroll-text {
+            0% { transform: translateX(100%); }
+            100% { transform: translateX(-100%); }
+        }
+
+        @keyframes blink {
+            0%, 50%, 100% { opacity: 1; }
+            25%, 75% { opacity: 0.2; }
+        }
+
+        @keyframes wave {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-10px); }
+        }
+
+        @keyframes bounce {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+        }
+
+        .control-panel {
+            background: rgba(0, 0, 0, 0.4);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            padding: 25px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+        }
+
+        .control-section {
+            margin-bottom: 25px;
+        }
+
+        .control-section h3 {
+            font-size: 14px;
+            color: #ff4545;
+            margin-bottom: 15px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .preset-buttons {
+            display: grid;
+            gap: 10px;
+        }
+
+        .preset-btn {
+            padding: 12px;
+            background: rgba(255, 69, 69, 0.1);
+            border: 1px solid rgba(255, 69, 69, 0.3);
+            border-radius: 8px;
+            color: #ff4545;
+            font-size: 13px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .preset-btn:hover {
+            background: rgba(255, 69, 69, 0.2);
+            border-color: #ff4545;
+        }
+
+        .control-group {
+            margin-bottom: 15px;
+        }
+
+        .control-label {
+            font-size: 12px;
+            color: #aaa;
+            margin-bottom: 8px;
+            display: block;
+        }
+
+        .control-input {
+            width: 100%;
+            padding: 10px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            color: #fff;
+            font-size: 14px;
+            outline: none;
+            transition: all 0.3s;
+        }
+
+        .control-input:focus {
+            border-color: #ff4545;
+            background: rgba(255, 255, 255, 0.08);
+        }
+
+        .slider-container {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .slider {
+            flex: 1;
+            height: 6px;
+            border-radius: 5px;
+            background: rgba(255, 255, 255, 0.1);
+            outline: none;
+            -webkit-appearance: none;
+        }
+
+        .slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #ff4545;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(255, 69, 69, 0.5);
+        }
+
+        .slider::-moz-range-thumb {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #ff4545;
+            cursor: pointer;
+            border: none;
+            box-shadow: 0 0 10px rgba(255, 69, 69, 0.5);
+        }
+
+        .slider-value {
+            font-size: 12px;
+            color: #ff4545;
+            min-width: 40px;
+            text-align: right;
+        }
+
+        .toggle-group {
+            display: flex;
+            gap: 15px;
+        }
+
+        .toggle-item {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 15px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+        }
+
+        .toggle-item label {
+            font-size: 12px;
+            color: #aaa;
+        }
+
+        .toggle-switch {
+            position: relative;
+            width: 40px;
+            height: 20px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .toggle-switch.active {
+            background: #ff4545;
+        }
+
+        .toggle-switch::after {
+            content: '';
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            width: 16px;
+            height: 16px;
+            background: #fff;
+            border-radius: 50%;
+            transition: all 0.3s;
+        }
+
+        .toggle-switch.active::after {
+            left: 22px;
+        }
+
+        .submit-btn {
+            width: 100%;
+            padding: 15px;
+            background: linear-gradient(135deg, #ff4545 0%, #ff2020 100%);
+            border: none;
+            border-radius: 10px;
+            color: #fff;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+            box-shadow: 0 4px 15px rgba(255, 69, 69, 0.4);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .submit-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(255, 69, 69, 0.6);
+        }
+
+        .controls-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 30px;
+            margin-bottom: 30px;
+        }
+
+        .row-control-panel {
+            background: rgba(0, 0, 0, 0.4);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            padding: 25px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+        }
+
+        .row-control-panel h2 {
+            font-size: 18px;
+            color: #ff4545;
+            margin-bottom: 20px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .notification {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 15px 25px;
+            background: rgba(255, 69, 69, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 10px;
+            color: #fff;
+            box-shadow: 0 4px 20px rgba(255, 69, 69, 0.5);
+            transform: translateX(400px);
+            transition: transform 0.3s;
+            z-index: 2000;
+        }
+
+        .notification.show {
+            transform: translateX(0);
+        }
+
+        @media (max-width: 1200px) {
+            .main-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .controls-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="login-container" id="loginContainer">
+        <div class="login-box">
+            <h1>ESP32 LED CONTROLLER</h1>
+            <p>Industrial Control System</p>
+            <input type="password" class="login-input" id="passwordInput" placeholder="Enter Password" />
+            <button class="login-btn" onclick="login()">LOGIN</button>
+            <div class="error-message" id="errorMessage">Wrong Password</div>
+        </div>
+    </div>
+
+    <div class="dashboard" id="dashboard">
+        <div class="dashboard-header">
+            <h1>ESP32 INDUSTRIAL LED CONTROLLER</h1>
+            <p>Professional LED Display Management System</p>
+        </div>
+
+        <div class="main-grid">
+            <div class="led-preview-panel">
+                <h3 style="color: #ff4545; margin-bottom: 20px; text-transform: uppercase; letter-spacing: 1px;">LED Display Preview</h3>
+                <div class="led-display" id="ledDisplay">
+                    <div class="led-background"></div>
+                    <div class="led-border border-1" id="ledBorder"></div>
+                    <div class="led-content">
+                        <div class="led-row">
+                            <div class="led-text" id="row1Text" style="font-size: 32px;">WELCOME</div>
+                        </div>
+                        <div class="led-row">
+                            <div class="led-text" id="row2Text" style="font-size: 28px;">TO ESP32</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="control-panel">
+                <div class="control-section">
+                    <h3>Preset Messages</h3>
+                    <div class="preset-buttons">
+                        <button class="preset-btn" onclick="setPreset(1)">WELCOME TO OUR STORE</button>
+                        <button class="preset-btn" onclick="setPreset(2)">MEGA SALE TODAY</button>
+                        <button class="preset-btn" onclick="setPreset(3)">EMERGENCY ALERT</button>
+                    </div>
+                </div>
+
+                <div class="control-section">
+                    <h3>LED Border</h3>
+                    <div class="control-group">
+                        <label class="control-label">Border Style</label>
+                        <select class="control-input" id="borderSelect" onchange="changeBorder()">
+                            <option value="border-1">Single Dotted Border</option>
+                            <option value="border-2">Double Dotted Border</option>
+                            <option value="border-3">Triple Dotted Border</option>
+                            <option value="border-4">Four Dotted Border</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="control-section">
+                    <h3>Brightness Control</h3>
+                    <div class="slider-container">
+                        <input type="range" class="slider" id="brightnessSlider" min="30" max="100" value="100" oninput="changeBrightness()" />
+                        <span class="slider-value" id="brightnessValue">100%</span>
+                    </div>
+                </div>
+
+                <div class="control-section">
+                    <h3>Additional Features</h3>
+                    <div class="toggle-group">
+                        <div class="toggle-item">
+                            <label>DHT11 Display</label>
+                            <div class="toggle-switch" id="dht11Toggle" onclick="toggleSwitch('dht11Toggle')"></div>
+                        </div>
+                        <div class="toggle-item">
+                            <label>Head-to-Tail</label>
+                            <div class="toggle-switch" id="headTailToggle" onclick="toggleSwitch('headTailToggle')"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <button class="submit-btn" onclick="submitSettings()">SEND TO ESP32</button>
+            </div>
+        </div>
+
+        <div class="controls-grid">
+            <div class="row-control-panel">
+                <h2>Row 1 Settings</h2>
+
+                <div class="control-group">
+                    <label class="control-label">Text</label>
+                    <input type="text" class="control-input" id="row1Input" value="WELCOME" oninput="updateRow(1)" />
+                </div>
+
+                <div class="control-group">
+                    <label class="control-label">Font Family</label>
+                    <select class="control-input" id="row1Font" onchange="updateRow(1)">
+                        <option value="Arial">Arial</option>
+                        <option value="Verdana">Verdana</option>
+                        <option value="Tahoma">Tahoma</option>
+                        <option value="Courier New">Courier New</option>
+                        <option value="Georgia">Georgia</option>
+                        <option value="Times New Roman">Times New Roman</option>
+                        <option value="Trebuchet MS">Trebuchet MS</option>
+                        <option value="Impact">Impact</option>
+                        <option value="Calibri">Calibri</option>
+                        <option value="Garamond">Garamond</option>
+                        <option value="Cursive">Cursive</option>
+                        <option value="Brush Script MT">Brush Script MT</option>
+                        <option value="Lucida Handwriting">Lucida Handwriting</option>
+                        <option value="Segoe Script">Segoe Script</option>
+                        <option value="Monotype Corsiva">Monotype Corsiva</option>
+                    </select>
+                </div>
+
+                <div class="control-group">
+                    <label class="control-label">Font Size</label>
+                    <select class="control-input" id="row1Size" onchange="updateRow(1)">
+                        <option value="20">Small</option>
+                        <option value="32" selected>Medium</option>
+                        <option value="40">Large</option>
+                        <option value="52">Extra Large</option>
+                    </select>
+                </div>
+
+                <div class="control-group">
+                    <label class="control-label">Alignment</label>
+                    <select class="control-input" id="row1Align" onchange="updateRow(1)">
+                        <option value="left">Left</option>
+                        <option value="center" selected>Center</option>
+                        <option value="right">Right</option>
+                    </select>
+                </div>
+
+                <div class="control-group">
+                    <label class="control-label">Color</label>
+                    <input type="color" class="control-input" id="row1Color" value="#ff4545" onchange="updateRow(1)" style="height: 45px; cursor: pointer;" />
+                </div>
+
+                <div class="control-group">
+                    <label class="control-label">Animation</label>
+                    <select class="control-input" id="row1Animation" onchange="updateRow(1)">
+                        <option value="static">Static</option>
+                        <option value="scroll">Scroll</option>
+                        <option value="blink">Blink</option>
+                        <option value="wave">Wave</option>
+                        <option value="bounce">Bounce</option>
+                    </select>
+                </div>
+
+                <div class="control-group">
+                    <label class="control-label">Speed</label>
+                    <div class="slider-container">
+                        <input type="range" class="slider" id="row1Speed" min="1" max="20" value="10" oninput="updateRow(1)" />
+                        <span class="slider-value" id="row1SpeedValue">10</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row-control-panel">
+                <h2>Row 2 Settings</h2>
+
+                <div class="control-group">
+                    <label class="control-label">Text</label>
+                    <input type="text" class="control-input" id="row2Input" value="TO ESP32" oninput="updateRow(2)" />
+                </div>
+
+                <div class="control-group">
+                    <label class="control-label">Font Family</label>
+                    <select class="control-input" id="row2Font" onchange="updateRow(2)">
+                        <option value="Arial">Arial</option>
+                        <option value="Verdana">Verdana</option>
+                        <option value="Tahoma">Tahoma</option>
+                        <option value="Courier New">Courier New</option>
+                        <option value="Georgia">Georgia</option>
+                        <option value="Times New Roman">Times New Roman</option>
+                        <option value="Trebuchet MS">Trebuchet MS</option>
+                        <option value="Impact">Impact</option>
+                        <option value="Calibri">Calibri</option>
+                        <option value="Garamond">Garamond</option>
+                        <option value="Cursive">Cursive</option>
+                        <option value="Brush Script MT">Brush Script MT</option>
+                        <option value="Lucida Handwriting">Lucida Handwriting</option>
+                        <option value="Segoe Script">Segoe Script</option>
+                        <option value="Monotype Corsiva">Monotype Corsiva</option>
+                    </select>
+                </div>
+
+                <div class="control-group">
+                    <label class="control-label">Font Size</label>
+                    <select class="control-input" id="row2Size" onchange="updateRow(2)">
+                        <option value="20">Small</option>
+                        <option value="28" selected>Medium</option>
+                        <option value="40">Large</option>
+                        <option value="52">Extra Large</option>
+                    </select>
+                </div>
+
+                <div class="control-group">
+                    <label class="control-label">Alignment</label>
+                    <select class="control-input" id="row2Align" onchange="updateRow(2)">
+                        <option value="left">Left</option>
+                        <option value="center" selected>Center</option>
+                        <option value="right">Right</option>
+                    </select>
+                </div>
+
+                <div class="control-group">
+                    <label class="control-label">Color</label>
+                    <input type="color" class="control-input" id="row2Color" value="#ff4545" onchange="updateRow(2)" style="height: 45px; cursor: pointer;" />
+                </div>
+
+                <div class="control-group">
+                    <label class="control-label">Animation</label>
+                    <select class="control-input" id="row2Animation" onchange="updateRow(2)">
+                        <option value="static">Static</option>
+                        <option value="scroll">Scroll</option>
+                        <option value="blink">Blink</option>
+                        <option value="wave">Wave</option>
+                        <option value="bounce">Bounce</option>
+                    </select>
+                </div>
+
+                <div class="control-group">
+                    <label class="control-label">Speed</label>
+                    <div class="slider-container">
+                        <input type="range" class="slider" id="row2Speed" min="1" max="20" value="10" oninput="updateRow(2)" />
+                        <span class="slider-value" id="row2SpeedValue">10</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="notification" id="notification">Settings sent to ESP32</div>
+
+    <script>
+        function login() {
+            const password = document.getElementById('passwordInput').value;
+            const errorMessage = document.getElementById('errorMessage');
+
+            if (password === 'admin123') {
+                document.getElementById('loginContainer').classList.add('hidden');
+                document.getElementById('dashboard').classList.add('active');
+                errorMessage.classList.remove('show');
+            } else {
+                errorMessage.classList.add('show');
+                setTimeout(() => {
+                    errorMessage.classList.remove('show');
+                }, 3000);
+            }
+        }
+
+        document.getElementById('passwordInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                login();
+            }
+        });
+
+        function updateRow(rowNum) {
+            const row = rowNum === 1 ? 'row1' : 'row2';
+            const textElement = document.getElementById(row + 'Text');
+            const text = document.getElementById(row + 'Input').value;
+            const font = document.getElementById(row + 'Font').value;
+            const size = document.getElementById(row + 'Size').value;
+            const align = document.getElementById(row + 'Align').value;
+            const color = document.getElementById(row + 'Color').value;
+            const animation = document.getElementById(row + 'Animation').value;
+            const speed = document.getElementById(row + 'Speed').value;
+
+            textElement.textContent = text || (rowNum === 1 ? 'WELCOME' : 'TO ESP32');
+            textElement.style.fontFamily = font;
+            textElement.style.fontSize = size + 'px';
+            textElement.style.textAlign = align;
+            textElement.style.color = color;
+            textElement.style.textShadow = `0 0 10px ${color}, 0 0 20px ${color}, 0 0 30px ${color}`;
+
+            textElement.className = 'led-text';
+            if (animation !== 'static') {
+                textElement.classList.add(animation);
+                if (animation === 'scroll') {
+                    textElement.style.animationDuration = (21 - speed) + 's';
+                }
+            }
+
+            const parentRow = textElement.parentElement;
+            parentRow.style.textAlign = align;
+
+            document.getElementById(row + 'SpeedValue').textContent = speed;
+        }
+
+        function changeBorder() {
+            const borderStyle = document.getElementById('borderSelect').value;
+            const ledBorder = document.getElementById('ledBorder');
+            ledBorder.className = 'led-border ' + borderStyle;
+        }
+
+        function changeBrightness() {
+            const brightness = document.getElementById('brightnessSlider').value;
+            document.getElementById('brightnessValue').textContent = brightness + '%';
+            document.getElementById('ledDisplay').style.filter = `brightness(${brightness}%)`;
+        }
+
+        function toggleSwitch(id) {
+            const toggle = document.getElementById(id);
+            toggle.classList.toggle('active');
+        }
+
+        function setPreset(preset) {
+            if (preset === 1) {
+                document.getElementById('row1Input').value = 'WELCOME TO';
+                document.getElementById('row2Input').value = 'OUR STORE';
+            } else if (preset === 2) {
+                document.getElementById('row1Input').value = 'MEGA SALE';
+                document.getElementById('row2Input').value = 'TODAY';
+            } else if (preset === 3) {
+                document.getElementById('row1Input').value = 'EMERGENCY';
+                document.getElementById('row2Input').value = 'ALERT';
+                document.getElementById('row1Color').value = '#ff0000';
+                document.getElementById('row2Color').value = '#ff0000';
+                document.getElementById('row1Animation').value = 'blink';
+                document.getElementById('row2Animation').value = 'blink';
+            }
+            updateRow(1);
+            updateRow(2);
+        }
+
+        function submitSettings() {
+            const notification = document.getElementById('notification');
+            notification.classList.add('show');
+            setTimeout(() => {
+                notification.classList.remove('show');
+            }, 3000);
+        }
+
+        updateRow(1);
+        updateRow(2);
+    </script>
+</body>
+</html>
